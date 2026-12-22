@@ -2,6 +2,7 @@ using BemAqui.BuildingBlocks.Paging;
 using BemAqui.BuildingBlocks.Time;
 using BemAqui.Finance.Application;
 using BemAqui.Finance.Contracts;
+using BemAqui.Identity.Application.Shopfloor;
 using BemAqui.Pos.Application;
 
 namespace BemAqui.DemoScripts.Retail;
@@ -20,6 +21,28 @@ internal static class RetailCounter
 {
     /// <summary>Host da entrada por PIN no caixa das demonstrações.</summary>
     public const string DemoHost = "app.demo.localhost";
+
+    /// <summary>
+    /// O supervisor do caixa da demonstração (PDV-04, PDV-18, PDV-19): o gerente cria o PIN de supervisor e o código sem internet, como em Meu perfil →
+    /// Segurança. A lista de supervisores do caixa mostra quem tem PIN do caixa e alguma ação de supervisor; sem isso, o encerramento do turno de outro
+    /// operador e o descarte da venda paravam em "Nenhum supervisor desta loja tem PIN do caixa".
+    /// </summary>
+    public static async Task SupervisorAsync(PosPinService pins, PosOfflineAccessService offline, Guid userId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(pins);
+        ArgumentNullException.ThrowIfNull(offline);
+        var pin = await pins.SetMineAsync(userId, true, new SetPosPinInput(RetailDemo.SupervisorPin, RetailDemo.SupervisorPin), ct);
+        if (pin.IsFailure)
+        {
+            throw new InvalidOperationException($"Roteiro do varejo: falha no PIN do supervisor: [{pin.Error!.Code}] {pin.Error.Message}");
+        }
+
+        var code = await offline.SetMineAsync(userId, true, new SetOfflineCodeInput(RetailDemo.SupervisorOfflineCode, RetailDemo.SupervisorOfflineCode), ct);
+        if (code.IsFailure)
+        {
+            throw new InvalidOperationException($"Roteiro do varejo: falha no código sem internet do supervisor: [{code.Error!.Code}] {code.Error.Message}");
+        }
+    }
 
     /// <summary>Instante do dia (hora de São Paulo, em minutos desde a meia-noite) em UTC.</summary>
     public static DateTimeOffset AtMinute(DateOnly date, int minute, int second = 0) => BusinessTime.StartOfDayUtc(date).AddMinutes(minute).AddSeconds(second);

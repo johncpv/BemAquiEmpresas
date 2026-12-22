@@ -66,6 +66,7 @@ internal sealed partial class OficinaRun
         var pins = Get<PosPinService>();
         var cashier = day.UserId(OficinaData.Cashier);
         Ok(await pins.SetMineAsync(cashier, true, new SetPosPinInput(RetailDemo.OperatorPin, RetailDemo.OperatorPin), ct), "PIN do caixa@");
+        await RetailCounter.SupervisorAsync(pins, Get<PosOfflineAccessService>(), day.UserId(OficinaData.Sales), ct);
         var till = await TillAsync();
         Ok(await pins.LoginAsync(till.Identity, new PosPinLoginInput(cashier, RetailDemo.OperatorPin), RetailCounter.DemoHost, null, ct), "primeira entrada no caixa do balcão");
     }

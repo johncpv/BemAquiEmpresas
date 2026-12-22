@@ -92,6 +92,7 @@ public sealed class DemoSupermercadoTests(TenancyFixture tenancy) : IClassFixtur
         metrics.Employees.Should().Be(SupermercadoData.Employees.Count);
         metrics.Coupons30.Should().BeGreaterThan(300, "três dias de venda, cerca de 300 cupons por dia");
         metrics.Revenue30.Should().BeGreaterThan(20_000m);
+        await DemoSupervisors.ShouldBeOnlyTheManagerAsync(Motor, tenantId, new SupermercadoScript(), RetailDemo.Manager);
         SupermercadoScript.NotesOf(tenantId).Should().BeEmpty();
     }
 

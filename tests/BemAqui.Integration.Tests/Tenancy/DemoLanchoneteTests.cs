@@ -75,6 +75,7 @@ public sealed class DemoLanchoneteTests(TenancyFixture tenancy) : IClassFixture<
         first.Parties.Should().BeInRange(LanchoneteData.Suppliers.Count + LanchoneteData.MonthlyBills.Count + LanchoneteData.Customers.Count - 1,
             LanchoneteData.Suppliers.Count + LanchoneteData.MonthlyBills.Count + LanchoneteData.Customers.Count + 1);
         LanchoneteScript.NotesOf(tenantId).Should().BeEmpty();
+        await DemoSupervisors.ShouldBeOnlyTheManagerAsync(Motor, tenantId, new LanchoneteScript(), LanchoneteData.Manager);
 
         await using var scope = Motor.Services.CreateAsyncScope();
         var hash = DemoUsers.HashPassword(new PasswordHasher<BemAqui.Identity.Domain.User>(), DemoSupermercadoTests.Password);

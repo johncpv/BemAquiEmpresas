@@ -41,13 +41,17 @@ internal sealed partial class SupermercadoRun
             ?? throw new InvalidOperationException("Roteiro do supermercado: operador do caixa não encontrado: " + OperatorNames[position]);
     }
 
-    /// <summary>Caixas, operadores e PIN do primeiro dia: o usuário caixa@ cria o próprio PIN, os dois operadores sem e-mail entram com o PIN do gerente e trocam.</summary>
+    /// <summary>
+    /// Caixas, operadores e PIN do primeiro dia: o usuário caixa@ cria o próprio PIN, o gerente (vendas@) cria o PIN de supervisor e o código sem internet, e
+    /// os dois operadores sem e-mail entram com o PIN inicial e trocam.
+    /// </summary>
     private async Task SeedTillsAsync()
     {
         As(RetailDemo.Owner);
         var store = await StoreAsync();
         var pins = Get<PosPinService>();
         Ok(await pins.SetMineAsync(day.UserId(RetailDemo.Cashier), true, new SetPosPinInput(RetailDemo.OperatorPin, RetailDemo.OperatorPin), ct), "PIN do caixa@");
+        await RetailCounter.SupervisorAsync(pins, Get<PosOfflineAccessService>(), day.UserId(RetailDemo.Manager), ct);
 
         var group = (await Get<GroupService>().ListAsync(ct)).First(g => g.Name == "Caixa com sangria").Id;
         var employees = Get<EmployeeService>();
