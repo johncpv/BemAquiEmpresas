@@ -65,7 +65,7 @@ Decisão do PO (15/12/2026), válida para a vitrine e o laboratório.
 |---|---|---|---|---|---|---|
 | `dono@` | Proprietário (`owner`) | Proprietário | Proprietário | Proprietário | Proprietário | Proprietário |
 | `financeiro@` | Financeiro (`finance`) | Financeiro | Financeiro | Financeiro | Financeiro | Financeiro |
-| `vendas@` | Comercial (`commercial`) | Comercial | Gerente de loja (`store_manager`) | Gerente de loja | Gerente de loja | Gerente de loja |
+| `vendas@` | Comercial (`commercial`) | Comercial e Fiscal de caixa (`cash_supervisor`), supervisora do caixa | Gerente de loja (`store_manager`) | Gerente de loja, supervisor do caixa | Gerente de loja | Gerente de loja, supervisora do caixa |
 | `compras@` | Compras\* | Compras\* | Compras\* | Compras\* | Compras\* | Compras\* |
 | `estoque@` | Almoxarifado (`warehouse`) | Almoxarifado | Estoquista (`stock_clerk`) | Estoquista | Estoquista | Estoquista |
 | `caixa@` | | Operador de caixa (`cashier`, DEMO-08b) | Operador de caixa (`cashier`) | Operador de caixa | Operador de caixa | Operador de caixa |
@@ -76,6 +76,7 @@ Decisão do PO (15/12/2026), válida para a vitrine e o laboratório.
 O roteiro de apresentação de cada ramo mostra a mesma operação vista por cada perfil. Exemplo, na loja: o caixa vende no PDV e fecha o caixa; o estoque vê a baixa do item; o financeiro vê a venda entrar no caixa e na conciliação; o dono vê a margem do dia no painel.
 
 - Na **vitrine**, os usuários são compartilhados. Neles não se troca nem se recupera a senha, não se convida gente, não se ativa 2FA nem se mexe em grupo ou PIN. A senha errada também não bloqueia o usuário, só o limite por IP (senão um visitante tranca os outros).
+- **PIN do caixa** (lanchonete, supermercado e balcão da oficina): operador 739204; supervisor (`vendas@`) 615283, código sem internet 274961. O Proprietário não usa PIN do caixa. Ver o [runbook](../operacao/ambientes-de-demonstracao.md#5a-pin-do-caixa-nas-demonstrações-de-varejo).
 - No **laboratório**, valem os mesmos usuários e a mesma senha. Convidar mais gente fica para um PR seguinte da DEMO-02.
 - O 2FA fica desligado nos tenants de demonstração, em todas as regras, inclusive por ação (ADR 0063 §4, story DEMO-01).
 

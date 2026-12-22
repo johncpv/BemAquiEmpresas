@@ -92,6 +92,7 @@ public sealed class DemoSupermercadoTests(TenancyFixture tenancy) : IClassFixtur
         metrics.Employees.Should().Be(SupermercadoData.Employees.Count);
         metrics.Coupons30.Should().BeGreaterThan(300, "três dias de venda, cerca de 300 cupons por dia");
         metrics.Revenue30.Should().BeGreaterThan(20_000m);
+        await DemoSupervisors.ShouldBeOnlyTheManagerAsync(Motor, tenantId, new SupermercadoScript(), RetailDemo.Manager);
         SupermercadoScript.NotesOf(tenantId).Should().BeEmpty();
     }
 
@@ -281,7 +282,9 @@ public sealed class DemoSupermercadoAdvanceTests(TenancyFixture tenancy) : IClas
 
         advanced.IsSuccess.Should().BeTrue($"{advanced.Error?.Message}{Environment.NewLine}{string.Join(Environment.NewLine, SupermercadoScript.NotesOf(tenantId))}");
         advanced.Value.LastDay.Should().Be(scope.ServiceProvider.GetRequiredService<DemoEngine>().Today().AddDays(-1));
-        SupermercadoScript.Metrics[tenantId].Coupons30.Should().BeGreaterThan(before + 500, "dois dias de venda nos três caixas depois do build");
+        // O volume depende do dia da semana do relógio real: rodando numa terça, os dois dias são domingo e segunda (os mais fracos, 0,75 e 0,80) e somam
+        // cerca de 450 cupons (CI de 22/12: 447); numa sexta passam de 600. O piso confere que os três caixas venderam nos dois dias, em qualquer calendário.
+        SupermercadoScript.Metrics[tenantId].Coupons30.Should().BeGreaterThan(before + 350, "dois dias de venda nos três caixas depois do build");
         SupermercadoScript.NotesOf(tenantId).Should().BeEmpty();
 
         // 21/12: a manhã da vitrine (o passo "dia de hoje" da restauração) deixa o caixa 01 fechado para o visitante abrir no aparelho dele.

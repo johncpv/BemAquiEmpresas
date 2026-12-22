@@ -93,6 +93,7 @@ public sealed class DemoOficinaTests(TenancyFixture tenancy) : IClassFixture<Ten
         metrics.CashSessionsClosed.Should().BeGreaterThanOrEqualTo(4, "um turno por dia de balcão, fechado com contagem");
         metrics.CashSessionsOpen.Should().Be(0, "nenhum caixa fica aberto entre os dias da história");
         OficinaScript.NotesOf(tenantId).Should().BeEmpty();
+        await DemoSupervisors.ShouldBeOnlyTheManagerAsync(Motor, tenantId, new OficinaScript(), OficinaData.Sales);
     }
 
     /// <summary>CA 3: refeito do zero, o roteiro chega aos mesmos números (ids e horários de banco mudam; o resto não).</summary>

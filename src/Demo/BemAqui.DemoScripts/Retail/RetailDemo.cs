@@ -24,6 +24,16 @@ internal static class RetailDemo
 
     public const string OperatorPin = "739204";
 
+    /// <summary>
+    /// PIN de supervisor do caixa das demonstrações (PDV-04, PDV-18, PDV-19): o do gerente da loja, que aprova o desconto acima do limite, o cancelamento e o
+    /// descarte da venda e o encerramento do turno de outro operador. Diferente do <see cref="OperatorPin"/>, porque o supervisor não é o operador. O
+    /// Proprietário não tem PIN do caixa (PP-11, ADR 0048 §5) e por isso não aparece na lista de supervisores.
+    /// </summary>
+    public const string SupervisorPin = "615283";
+
+    /// <summary>Código de aprovação sem internet do supervisor (OFF-03, PP-39): diferente do PIN dele e válido só sem rede, nos limites da loja.</summary>
+    public const string SupervisorOfflineCode = "274961";
+
     /// <summary>CPF sintético e válido (faixa 000.000.0NN): ver <see cref="DemoDocuments.Cpf"/>.</summary>
     internal static string TestCpf(int seed) => DemoDocuments.Cpf(seed);
 

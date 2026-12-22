@@ -41,6 +41,9 @@ internal static class LanchoneteData
     public const string Owner = RetailDemo.Owner;
     public const string Finance = RetailDemo.Finance;
     public const string Cashier = RetailDemo.Cashier;
+
+    /// <summary>A gerente (vendas@, Gerente de loja): o supervisor do caixa, com o PIN de supervisor e o código sem internet; não entra na folha.</summary>
+    public const string Manager = RetailDemo.Manager;
     public const string Attendant = "atendente" + RetailDemo.Domain;
 
     /// <summary>

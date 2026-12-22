@@ -24,8 +24,10 @@ public sealed class OficinaScript : IDemoScript
 
     public string Branch => BranchKey;
 
-    /// <summary>3 (19/12/2026): o plano de orçamentos pelo dia da história (<see cref="OficinaPlan"/>), no lugar do sorteio pela data.</summary>
-    public const int ScriptVersion = 3;
+    /// <summary>3 (19/12/2026): o plano de orçamentos pelo dia da história (<see cref="OficinaPlan"/>), no lugar do sorteio pela data.
+    /// 4 (22/12/2026): a atendente (vendas@) também é Fiscal de caixa (<c>cash_supervisor</c>) e nasce com o PIN de supervisor e o código sem internet: o
+    /// encerramento do turno de outro operador e o descarte da venda no balcão (PDV-18 e PDV-19) pediam um supervisor que a oficina não tinha.</summary>
+    public const int ScriptVersion = 4;
 
     public int Version => ScriptVersion;
 
@@ -38,7 +40,7 @@ public sealed class OficinaScript : IDemoScript
         // Os mesmos e-mails de todos os ramos (docs/demo/README.md); na oficina, mecanico@ e caixa@. Compras, Recebimento e Mecânica vêm de grupos criados pelo roteiro.
         new(OficinaData.Owner, "Beto Exemplo", [Group.OwnerSeedKey]),
         new(OficinaData.Finance, "Gisele Amostra", ["finance"]),
-        new(OficinaData.Sales, "Fabiana Exemplo", ["commercial"]),
+        new(OficinaData.Sales, "Fabiana Exemplo", ["commercial", "cash_supervisor"]), // a supervisora do caixa do balcão (PIN de supervisor)
         new(OficinaData.Buyer, "Sílvia Modelo", []),
         new(OficinaData.Stock, "Heitor Modelo", ["warehouse"]),
         new(OficinaData.Mechanic, "Carlos Exemplo", ["operators"]),

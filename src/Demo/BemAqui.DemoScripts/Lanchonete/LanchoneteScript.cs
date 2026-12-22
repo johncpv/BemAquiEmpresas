@@ -25,7 +25,9 @@ public sealed class LanchoneteScript : IDemoScript
 
     public string Branch => BranchKey;
 
-    public int Version => 1;
+    /// <summary>2 (22/12): a gerente (vendas@) nasce com o PIN de supervisor e o código sem internet, para o encerramento do turno de outro operador e o descarte
+    /// da venda (PDV-18 e PDV-19) terem quem aprove.</summary>
+    public int Version => 2;
 
     public string CompanyName => LanchoneteData.StoreName;
 
@@ -35,6 +37,7 @@ public sealed class LanchoneteScript : IDemoScript
     [
         new(LanchoneteData.Owner, "Zeca Exemplo", [Group.OwnerSeedKey]),
         new(LanchoneteData.Finance, "Helena Amostra", ["finance"]),
+        new(LanchoneteData.Manager, "Renata Modelo", ["store_manager"]),
         new(LanchoneteData.Cashier, "Lúcia Exemplo", ["cashier"]),
         new(LanchoneteData.Attendant, "Diego Amostra", ["cashier"]),
     ];

@@ -250,7 +250,7 @@ internal sealed partial class LanchoneteRun
         index = 0;
     }
 
-    /// <summary>O PIN da caixa e do atendente (os dois têm login) e a primeira entrada no caixa 01.</summary>
+    /// <summary>O PIN da caixa e do atendente (os dois têm login), o PIN de supervisor da gerente e a primeira entrada no caixa 01.</summary>
     private async Task SeedTillAsync()
     {
         As(LanchoneteData.Owner);
@@ -259,6 +259,8 @@ internal sealed partial class LanchoneteRun
         {
             Ok(await pins.SetMineAsync(day.UserId(email), true, new SetPosPinInput(RetailDemo.OperatorPin, RetailDemo.OperatorPin), ct), "PIN de " + email);
         }
+
+        await RetailCounter.SupervisorAsync(pins, Get<PosOfflineAccessService>(), day.UserId(LanchoneteData.Manager), ct);
 
         var till = await TillAsync();
         await LoginAsync(till, LanchoneteData.Cashier);
